@@ -1,17 +1,20 @@
 pipeline {
     agent any
 
+    environment {
+        DOCKER_IMAGE = 'balachandra9267/bala_project:v4'
+    }
+
+    options {
+        skipDefaultCheckout(true)
+    }
+
     stages {
 
         stage('Checkout') {
             steps {
-                echo 'Getting source code from GitHub'
-            }
-        }
-
-        stage('Build') {
-            steps {
-                echo 'Building Bala DevOps Project'
+                checkout scm
+                echo 'GitHub source code checkout successful!'
             }
         }
 
@@ -19,20 +22,44 @@ pipeline {
             steps {
                 sh 'test -s index.html'
                 sh 'grep -q "Bala DevOps Project" index.html'
-                echo 'Website test successful!'
+                sh 'test -f Dockerfile'
+                echo 'Website and Dockerfile tests successful!'
             }
         }
 
-        stage('Deploy Preparation') {
+        stage('Docker Build') {
             steps {
-                echo 'Application is ready for deployment'
+                sh 'docker build -t "$DOCKER_IMAGE" .'
+                echo 'Docker image built successfully!'
+            }
+        }
+
+        stage('Docker Hub Login and Push') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        echo "$DOCKERHUB_TOKEN" | docker login \
+                            --username "$DOCKERHUB_USER" \
+                            --password-stdin
+
+                        docker push "$DOCKER_IMAGE"
+
+                        docker logout
+                    '''
+                }
             }
         }
     }
 
     post {
         success {
-            echo 'CI Pipeline Completed Successfully!'
+            echo 'CI/CD Pipeline Completed Successfully!'
         }
         failure {
             echo 'Pipeline Failed!'
